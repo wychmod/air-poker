@@ -26,6 +26,7 @@
   <img alt="Tests: 202" src="https://img.shields.io/badge/tests-202_passing-111111?style=flat-square">
   <img alt="Node.js 22+" src="https://img.shields.io/badge/Node.js-22%2B-111111?style=flat-square&logo=nodedotjs&logoColor=white">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-111111?style=flat-square"></a>
+  <a href="https://hits.sh/air-poker.views/"><img alt="PV" src="https://hits.sh/air-poker.views.svg?style=flat-square&label=PV&color=171917&labelColor=f3f2ee"></a>
 </p>
 
 <p align="center">
