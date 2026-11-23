@@ -26,6 +26,7 @@
 | [多轮下注需求](rules/betting/spec.md) 与 [实现计划](rules/betting/plan.md)      | 交替下注、半池上限与计时方案         | 上一项实施记录   |
 | [多轮下注验收](rules/betting/checklist.md)                                      | 自动与浏览器证据、未执行项           | 上一项任务记录   |
 | [项目 README](../README.md)                                                     | 安装、启动、代码组织、当前玩法范围   | 随实现维护       |
+| [完整教程](tutorial.md)                                                         | 由浅入深读懂定位、架构、流程与改法   | 随实现维护       |
 | [AGENTS.md](../AGENTS.md)                                                       | 人工与 AI 协作入口、工程约束         | 当前协作规则     |
 | [Harness 说明](harness/README.md)                                               | 自动校验、产物和证据                 | 当前工程能力     |
 | [架构与规则边界](harness/architecture.md)                                       | 依赖方向、状态机、游戏不变量         | 与代码和测试同步 |
