@@ -9,7 +9,7 @@
 ## 目录
 
 <details>
-<summary>展开完整目录（23 章 · 120 小节）</summary>
+<summary>展开完整目录（23 章 · 121 小节）</summary>
 
 **第一部分 · 认识它**
 
@@ -85,7 +85,8 @@
   - [10.1 `package.json` 脚本](#101-packagejson-脚本)
   - [10.2 `scripts/harness/config.js` 的四张清单](#102-scriptsharnessconfigjs-的四张清单)
   - [10.3 CI 与发布](#103-ci-与发布)
-  - [10.4 运行时开关](#104-运行时开关)
+  - [10.4 部署到你自己的 Pages](#104-部署到你自己的-pages)
+  - [10.5 运行时开关](#105-运行时开关)
 - [11. 重要函数 / 接口速查](#11-重要函数--接口速查)
   - [11.1 引擎四个 API](#111-引擎四个-api)
   - [11.2 纯函数清单（可直接单测）](#112-纯函数清单可直接单测)
@@ -1579,7 +1580,35 @@ if (target !== 'site' || isAbsolute(target)) throw new Error(`Unsafe build targe
 - Pages 工作流上传的是同一份 `dist/site/`，不整仓上传。
 - Node 24（CI）/ ≥22（本地）。
 
-### 10.4 运行时开关
+### 10.4 部署到你自己的 Pages
+
+想把这个站点放到自己的域名或账号下，有一条**少踩坑**的顺序。
+
+**先看一件事**：`index.html` 里所有资源都是相对路径（`href="styles.css"`、`src="app.js"`），所以站点放到任意子路径（`/air-poker/`、`/games/poker/`）都能正常加载，不需要配 `base`。这一点比大多数用 Vite 构建的静态站友好——那类项目必须改 `base` 否则构建产物全 404。
+
+**但有四处写死了原作者的地址**，fork 后必须自己改，否则分享、SEO、二维码会指向别人的站：
+
+| 位置 | 写死的内容 | 影响 |
+| --- | --- | --- |
+| `ui/share-qr.js:1` | `PLAY_URL = 'https://wychmod.github.io/air-poker/'` | 战报二维码扫出来是原站 |
+| `scripts/share-metadata.js:10-11` | 两张封面图的绝对 URL | 社交平台抓不到预览图 |
+| `scripts/share-metadata.js:23-24` | `<link rel="canonical">` | SEO 认为你的站是原站的副本 |
+| `scripts/share-metadata.js:27-28` | `og:url` | 分享链接指向原站 |
+
+改法是把这四处的 `https://wychmod.github.io/air-poker/` 换成你自己的 `https://<用户名>.github.io/<仓库名>/`。注意 `ui/share-qr.js` 的 `PLAY_URL` 一变，二维码矩阵必须重算——那个 41×41 矩阵是按固定字符串生成的，不是运行时编码的（见 8.7）。
+
+**然后是四步部署**：
+
+1. **Fork 或新建仓库**：Fork 最省事；新建的话把文件全推上去即可。
+2. **开 Pages**：仓库 Settings → Pages → Source 选 **GitHub Actions**（不要选 "Deploy from a branch"，`.github/workflows/pages.yml` 会自己和这个开关配合）。
+3. **推 main 触发**：`pages.yml` 会依次跑 `npm ci` → `npm run check` → `check:browser`，全过了才上传 `dist/site/`。**任何一步失败都不会发布**——这是有意的，避免把坏产物推上线。
+4. **核对地址**：部署完成后 `https://<用户名>.github.io/<仓库名>/` 应该和原站一致；`/en.html` 是英文入口。
+
+**仓库名会影响路径**：如果仓库名不是 `air-poker`，`scripts/harness/smoke.js` 和 `scripts/serve-e2e.js` 里硬编码的 `/air-poker/` 前缀就对不上了，冒烟检查会报 404。改这两处的 `'/air-poker'.length` 与 `'/air-poker/'` 即可，或者把仓库命名为 `air-poker` 直接绕过。
+
+**不想用 GitHub Pages** 的话，`dist/site/` 是一个纯静态目录，丢到任何静态托管（Cloudflare Pages、Netlify、对象存储 + CDN）都能跑。但注意两件事：`en.html` 是 `npm run build` 生成的，别漏传；`browser/visit-counter.js` 只在 HTTPS 且非本地时加载，`http://` 环境下计数徽章会静默不显示（不是坏了，见 7.7）。
+
+### 10.5 运行时开关
 
 | 开关                         | 位置                 | 说明                                                           |
 | -------------------------- | ------------------ | ------------------------------------------------------------ |
