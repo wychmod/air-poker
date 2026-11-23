@@ -14,7 +14,7 @@
 | 想改玩法、改数值、改 AI | 第 4 → 6 → 9 → 14 节，配合 `tests/` 对照读                 | 3–4 小时 |
 | 想大改架构或做联机/存档  | 全文，重点第 11、12、15 节，并读 `doc/harness/architecture.md` | 1–2 天  |
 
-文中出现的路径都相对仓库根目录 `D:\idea\air-poker`。
+文中出现的路径都相对仓库根目录；如果你克隆到了别的位置，把示例里的 `air-poker/` 换成你自己的目录名即可。
 
 ---
 
@@ -68,10 +68,29 @@
 ### 2.1 环境
 
 - Node.js **≥ 22**（`package.json` 的 `engines`；CI 用 Node 24）
-- 任意支持 ES modules 的现代浏览器（项目用 `import`/`export`，必须通过 HTTP 加载，不能双击 `file://` 打开）
+- 支持 ES modules 的现代浏览器（项目用 `import`/`export`，必须通过 HTTP 加载，不能双击 `file://` 打开）。实际下限由三处依赖决定：`structuredClone`（Chrome/Edge 98+、Safari 15.4+、Firefox 94+）、`:has()`（Chrome 105+、Safari 15.4+、Firefox 121+）、`<dialog>.showModal`（Chrome 37+、Safari 15.4+）。取交集即 **Chrome/Edge ≥ 105、Safari ≥ 15.4、Firefox ≥ 121**。
 - 运行时**零第三方依赖**；`acorn`、`prettier`、`@playwright/test` 只用于开发校验
 
-### 2.2 启动
+### 2.2 获取代码
+
+本文不假设你已经有一份副本。仓库是 <https://github.com/wychmod/air-poker>：
+
+```sh
+git clone https://github.com/wychmod/air-poker.git
+cd air-poker
+```
+
+没有 git 时也可以在仓库页面点「Code → Download ZIP」解压，后续命令在解压出的 `air-poker-main/` 目录里执行。
+
+**关于基线版本**：文中所有行数、用例数、依赖矩阵都以提交 `65b0da2` 为准。想逐字复现这些数字，可以切到那个提交：
+
+```sh
+git checkout 65b0da2
+```
+
+注意这个提交**不包含本文档本身**（`doc/tutorial.md` 是在其后补交的），所以别在切换后回仓库里找它。日常跟着读不必切换——只要 `npm test` 的用例数和文中一致，就说明你没踩到时序差异。
+
+### 2.3 启动
 
 ```sh
 npm ci
@@ -86,7 +105,7 @@ npm start
 1. **白名单**：只放行 `index.html`、`en.html`、`motion-demo.html`、`app.js`、`i18n.js`、`styles.css`，以及 `assets/`、`game/`、`browser/`、`ui/`、`styles/` 前缀下的文件；其余一律 404。这模拟了线上"只发布运行文件"的边界。
 2. **动态生成 `en.html`**：读取 `index.html` 后交给 `scripts/share-metadata.js` 的 `englishEntry()` 替换语言与 SEO 元信息，不维护两份 HTML。
 
-### 2.3 第一次自检
+### 2.4 第一次自检
 
 ```sh
 npm test          # 202 个 node:test 用例
@@ -94,9 +113,62 @@ npm run check     # 语法 → 架构 → 测试 → 格式 → 构建 → 体�
 npm run build     # 只生成 dist/site/
 ```
 
-`npm run check` 的报告写到 `output/harness/latest.json`（已 gitignore）。真实浏览器回归需要先 `npx playwright install chromium`，再 `npm run check:browser`。
+`npm run check` 的报告写到 `output/harness/latest.json`（已 gitignore）。真实浏览器回归需要先 `npx playwright install chromium`，再 `npm run check:browser`。三条命令各自「跑对了长什么样」见 2.5。
 
-### 2.4 三十秒玩法速记
+### 2.5 第一次自检的预期输出
+
+以下输出来自 `65b0da2` 上的实跑，你的用例数与时序会有一点点出入，但**关键行必须对得上**。对不上就说明环境有问题，先去 16.22 查报错对照表，别急着读后面的代码分析。
+
+**`npm test`** —— 末段会长这样：
+
+```
+1..202
+# tests 202
+# suites 0
+# pass 202
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 20917.5361
+```
+
+判据只有一条：`# fail 0`。`duration_ms` 在快机器上可能是 12 秒，慢机器 30 秒，都不算异常。
+
+**分步命令的输出更短，适合定位问题：**
+
+```
+$ npm run check:syntax
+Syntax OK: 111 JavaScript files.
+
+$ npm run check:architecture
+Architecture OK: 35 browser modules, 22 layers, no cycles.
+```
+
+`111` 和 `35` 这两个数字会随着你新增文件而变化，但 `no cycles` 和 `Syntax OK` 是硬要求。
+
+**`npm run check` 全绿时，七个步骤依次打印：**
+
+```
+[syntax] → [architecture] → [tests] → [format] → [build] → [asset-budget] → [http-smoke]
+...
+Asset budgets OK: runtime 1751220 bytes; public site 2405963 bytes.
+HTTP smoke OK: 56 local resources, / and /air-poker/, correct MIME.
+...
+Harness passed. Report: output/harness/latest.json
+```
+
+体积两个数字是软预算，随资源改动浮动；`Harness passed` 才是结论。任一步失败会立刻 `break`，报告里 `status` 变成 `failed`，并且只包含跑到的那几步——**这是判断「哪一步坏掉」的最快线索**。
+
+**`npm run build` 只有一行：**
+
+```
+Static site staged: dist/site/
+```
+
+构建后 `dist/site/` 里应该有 `index.html`、`en.html`、`app.js`、`i18n.js`、`styles.css`、`styles/`、`game/`、`browser/`、`ui/`、`assets/`。如果少了 `en.html`，说明 `scripts/share-metadata.js` 的 `englishEntry()` 出错了。
+
+### 2.6 三十秒玩法速记
 
 1. 首页选难度（新手 / 中等 / 困难）→「开始对局」。
 2. **选数字**：从 5 张私有数字里选一张，确认后公开。
