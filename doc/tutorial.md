@@ -494,7 +494,7 @@ console.log(afterHand.phase, afterHand.pot, afterHand.playerAir);
 | ---- | ------------------------------------------------------------------ |
 | 语言   | 原生 JavaScript（ES modules），无 TypeScript、无 JSX、无框架                   |
 | 入口   | `index.html` → `<script type="module" src="app.js">`               |
-| 样式   | `styles.css` 用 `@import` 串起 7 个分层 CSS（见 8.9）                       |
+| 样式   | `styles.css` 用 `@import` 串起 7 个分层 CSS；`styles/` 实有 11 个文件（见 8.9） |
 | 构建   | 没有打包、没有转译；`npm run build` 只是**按白名单复制**到 `dist/site/`               |
 | 后端   | 没有。全部逻辑在浏览器本地                                                      |
 | 运行依赖 | 0                                                                  |
@@ -660,7 +660,8 @@ air-poker/
 │  ├─ modes.js             难度 / 契约文案与结果
 │  ├─ share.js             战报有限模型 + SVG 生成
 │  └─ share-qr.js          固定试玩链接与 QR 矩阵
-├─ styles/                 7 个被引用的分层 CSS（+3 个未被引用的遗留文件，见 16.13）
+├─ styles/                 11 个 CSS：7 个被 styles.css 引用 + motion-demo.css
+│                          + 3 个未被引用的遗留文件（base/game/pages，见 16.13）
 ├─ scripts/                本地服务、构建、格式化、策略评估、素材生成
 │  ├─ serve.js             开发服务器（4180）
 │  ├─ stage-site.js        白名单复制到 dist/site/
@@ -1390,7 +1391,7 @@ export function createTutorial() {
 
 - `I18N`（通用文案）+ `PAGE_COPY`（长页面文案），`translate(lang, key, values)` 支持 `{name}` 占位替换，缺失 key 回退中文再回退 key 本身。
 - 语言只有 `zh` / `en`；`isLanguage()` 用于白名单校验。
-- 样式入口 `styles.css` 只 `@import` 了 7 个文件：`shell`、`narrative`、`battle`、`hand-builder`、`review`、`motion`、`share`。**`styles/base.css`、`styles/game.css`、`styles/pages.css` 目前没有被任何入口引用，也不在发布清单里**——它们是历史遗留，改这三个文件不会影响页面（见 16.13）。
+- 样式入口 `styles.css` 只 `@import` 了 7 个文件：`shell`、`narrative`、`battle`、`hand-builder`、`review`、`motion`、`share`。`styles/` 目录下实有 **11 个**文件，另外 4 个的去向是：`motion-demo.css` 被 `motion-demo.html` 单独引用（也发布）；**`base.css`、`game.css`、`pages.css` 没有被任何入口引用，也不在发布清单里**——它们是历史遗留，改这三个文件不会影响页面（见 16.13）。
 
 ---
 
@@ -1562,7 +1563,7 @@ click [data-action=tutorial-*] → tutorialAction(view.tutorial, action, data)
 
 这是"改项目必须同步的地方"：
 
-1. `SITE_FILES`：**逐文件**白名单（入口、`app.js`、`i18n.js`、8 个 CSS——7 个分层样式加 `motion-demo.css`、6 张运行图、2 张封面、favicon）。
+1. `SITE_FILES`：**逐文件**白名单。CSS 部分共 9 条路径：`styles.css` 本身，加上 `styles/` 下的 8 个文件（`styles.css` 引用的 7 个分层样式 + 独立的 `motion-demo.css`）。另有 6 张运行图、2 张封面、1 个 favicon（共 9 个图片条目）。
 2. `SITE_DIRECTORIES`：`game`、`browser`、`ui` 整目录复制。
 3. `CODE_ROOTS` / `BROWSER_ROOTS` / `FORMAT_TARGETS`：检查与格式化的范围。
 4. `LAYERS`：依赖矩阵（见 4.2）。
