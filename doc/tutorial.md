@@ -10,7 +10,8 @@
 
 | 你的目标          | 建议路线                                               | 预计耗时   |
 | ------------- | -------------------------------------------------- | ------ |
-| 只想跑起来、看懂在玩什么  | 第 1 → 2 → 9.2 节，然后照着第 2 节跑一局                       | 20 分钟  |
+| 只想跑起来、看懂在玩什么  | 第 1 → 2 → 9.2 节，然后照着第 2 章跑一局                       | 20 分钟  |
+| 想自己写一遍      | 第 17 节，按依赖顺序一步步做，每步都有断言                            | 1–2 天   |
 | 想改玩法、改数值、改 AI | 第 4 → 6 → 9 → 14 节，配合 `tests/` 对照读                 | 3–4 小时 |
 | 想大改架构或做联机/存档  | 全文，重点第 11、12、15 节，并读 `doc/harness/architecture.md` | 1–2 天  |
 
@@ -1799,9 +1800,133 @@ click [data-action=confirm-target]
 
 ---
 
-## 17. 建议阅读路径（详细版）
+## 17. 从零实现：按依赖顺序写一遍
 
-### 17.1 30 分钟：建立"它在干什么"的直觉
+前面 16 节都在讲「怎么读」。这一节讲「怎么写」——如果你想把项目**重做一遍**（换语言、换玩法、或者只是想真正学会这套结构），按下面的顺序走，每一步都有能跑的最小产物和一句能自证的断言。
+
+原则只有一条：**永远先让最底层可测，再往上叠。** 不要去写 `app.js` 或 `index.html`，那会逼着你把状态散进 DOM——这正是 1.4 说的第一个雷区。
+
+### 17.1 第 1 步：`data.js` + `rules.js`（30 分钟）
+
+只有常量和纯函数，没有任何 `import`。写完立刻能做两件事：
+
+```js
+import { card } from './game/cards.js';   // cards 还没写时先直接造对象
+import { rankHand } from './game/rules.js';
+
+rankHand([card(1, 0), card(8, 0), card(8, 1), card(8, 2), card(8, 3)]).key;  // 'fourKind'
+rankHand([card(1, 0), card(2, 1), card(3, 2), card(4, 3), card(5, 0)]).key;  // 'straight'
+```
+
+**这一步的断言**：`A♠ 8♠ 8♥ 8♦ 8♣` 判 `fourKind`；`A♠ 2♥ 3♦ 4♣ 5♠` 判 `straight` 且 `tie[0] === 5`（A2345 是五高顺）。
+
+容易踩的坑：`rankHand` 必须先校验「5 张、id 互不重复」再比较，否则「4 张也能比大小」的漏洞会一路带到引擎里。`score` 字段只能用来排序展示，**不能判胜负**——`tie` 才是逐项比较向量。
+
+### 17.2 第 2 步：`cards.js`（1 小时）
+
+写 `card()`、`createDeck()`、`judgeHand()`。`judgeHand` 有五道闸门，顺序不能换：
+
+```js
+judgeHand(fiveCards, 33, []).valid;                        // true
+judgeHand(fiveCards.slice(0, 4), 33, []).reason;           // 'incomplete'
+judgeHand([c, c, d, e, f], 33, []).reason;                 // 'duplicate'
+judgeHand(fiveCards, 33, [fiveCards[0]]).reason;           // 'used-card'
+judgeHand(fiveCards, 34, []).reason;                       // 'wrong-sum'
+```
+
+**这一步的断言**：五种拒绝理由都能各自触发一次，且成功时返回的是**规范化后的牌对象**（从 `createDeck()` 里查回来的），不是你传进去的那个。最后一道「逐字段比对」最容易被省略：前端传 `{id:'1-0', rank:'K', value:13}` 能骗过 id 校验，但过不了字段比对。
+
+### 17.3 第 3 步：`deal.js`（1 小时）
+
+洗牌 → 切十组 → 求十个目标 → 1024 个 mask 里选最平衡的 5/5 分配。**注入 `random`，不要直接 `Math.random`**：
+
+```js
+dealTargets(lcg(427)).player.map((g) => g.target);  // [33, 37, 29, 31, 48]
+```
+
+**这一步的断言**：同一个种子跑两次结果完全一致；玩家侧 5 个数字互不相同；`leftovers` 恰好 2 张。
+
+这里有个反直觉点值得单独想清楚：十组「证明成手」只是为了保证**开局每个数字都能构出牌**，它们**不会**从共享牌库里预留。双方同轮可以重叠，正是灾厄机制的来源。如果你把它们预留了，灾厄就永远不会触发。
+
+### 17.4 第 4 步：`betting.js`（1 小时）
+
+`getBetOptions` 是个纯粹的四则运算，`applyBetAction` 是个纯转换（不改入参，返回新 state）。这两个函数能完全脱离引擎单测：
+
+```js
+getBetOptions({ phase:'bet', playerAir:23, aiAir:23, playerBet:1, aiBet:1, pot:2,
+                betting:{ turn:'player', turnId:1, checks:0, history:[] } }, 'player');
+// → { canCheck: true, canCall: false, maxRaise: 1, ... }
+```
+
+**这一步的断言**：`toCall === 0` 时只有 `check`/`fold`/`raise` 可选；`call` 的 `outcome` 直接是 `'showdown'`（跟注即摊牌）；两次 `check` 也是 `'showdown'`；`raise` 是 `'continue'` 并把 `turn` 换给对手。
+
+注意 `maxRaise` 的真实公式是 `min(floor((pot + toCall) / 2), matchedLimit - 较高投入)`。上例 `pot = 2, toCall = 0` 时是 `floor(2/2) = 1`，只有 1 点可加——半池上限卡得很紧，写错一个 `+ toCall` 就会让 AI 疯狂加注。
+
+### 17.5 第 5 步：`breathing.js`（30 分钟）
+
+三个函数：`timeToDrowning`（闭式解）、`advanceBreathing`（推进并返回 `drowned`）、`consume`（循环换罐）。核心是**不要按毫秒迭代**：
+
+```js
+timeToDrowning(0, { remainingMs: 300000, shortageMs: 0 });   // 310000 = 300s + 10s 宽限
+advanceBreathing(startBreathing(25, 25), 300000).playerAir;  // 23（走满一罐又开一罐）
+```
+
+**这一步的断言**：`startBreathing(25, 25)` 之后 `playerAir === 24`（各自动开 1 罐）、`breathSpent === 2`；一次灌入 1 亿毫秒会被截断在第一个人死亡处，`drowned` 里只有他。
+
+`timeToDrowning` 那个 `- (air > 0 ? 0 : shortageMs)` 看着多余，实则必须：没有未开储备时，已经消耗掉的缺氧时间要扣掉，否则宽限会被重复计算。
+
+### 17.6 第 6 步：`records.js`（2 小时，最需要耐心）
+
+五个账户 + 双写（`events` 时间线 + `ledger` 账本）。先把不变式写成断言，再写实现：
+
+```js
+rec.transfer(state, 'ante', 'player', 'pot', 1);
+const s = rec.summary();
+s.player + s.ai + s.pot + s.breathing + s.burned === 50;  // 恒等
+s.balanced;                                                // true
+rec.transfer(state, 'ante', 'player', 'pot', 999);         // 抛 Invalid AIR transfer
+```
+
+**这一步的断言**：任何一笔转移后五账户合计仍是 50；超额转移抛错（这是**有意的快速失败**，不要 try/catch 吞掉）；`ledger` 每条的 `before`/`after` 都是完整五账户快照。
+
+`isCompletedRecord()` 是这层最贵的函数——它做全量重放。建议**先写它、再写 `snapshot()`**：有了「什么算合法记录」的定义，你才知道记录里该存哪些字段。
+
+### 17.7 第 7 步：`engine.js`（半天）
+
+到这里才第一次出现「状态机」。先把 `initialState` 的字段按阶段/构造/数字/下注/资源/表现分好组，再写 `dispatch` 的动作表，最后写 `resolveRound`。
+
+顺序建议照抄源码注释里的读法：`initialState → reset → dispatch → chooseTarget → confirmHand → resolveRound → advanceRound → elapse`。
+
+**这一步的断言**：拿 2.8 的黄金对局直接对答案——`targets`、`aiTarget === 30`、`attemptId === 1`、`pot === 2`、重复确认返回 `false`。这五条过了，说明状态机骨架是对的。
+
+三个最容易写错的地方：
+
+1. `advanceRound` 里是 `round = completedRounds + 1`，不是 `round + 1`——重做和作废轮不推进回合数。
+2. 双方成手都失败时**留在同一轮**、重发 60 秒，且**不再收底注**。
+3. `elapse` 必须按「下一个边界」切片循环，边界取 `deadline` 与「供气变化点」的较小值，否则「一次长恢复」和「多次短推进」会算出不同结果。
+
+### 17.8 第 8 步：`ui/` + `app.js`（一天）
+
+最后才写表现层。这几条顺序建议能省掉大量返工：
+
+1. 先写 `render.js` 的 `innerHTML` 全量替换 + 焦点恢复，再写各阶段模板——反过来会写出一堆局部更新的补丁。
+2. `hand-builder.js` 的草稿必须带 `sessionId + attemptId`，否则旧回合的按钮点了还能改新回合。
+3. `app.js` 里**只做编排**：`matchClock.flush()` → `game.dispatch()` → `sync` → `render()`。任何算术都不该出现在这里。
+4. 事件一律走 `data-action` 委托，别写 `onclick`（架构检查会直接拒绝）。
+
+**这一步的断言**：跑 2.6 的八张图那套操作顺序，界面与截图一致；手机 390px 下横向溢出为 0。
+
+### 17.9 如果只做最小可玩版
+
+砍掉这些不影响核心闭环：AI 的三档难度与有限前瞻（用一个「总选最强候选」的傻瓜 AI 即可）、教学模块、复盘与战报、动效、i18n、AST 架构检查。**必须保留**的是：`judgeHand` 的五道闸门、账本的守恒、`elapse` 的绝对时间、`getState()` 的隐私裁剪——这四件删了就不是这个项目了，而是又一个「AI 生成的面汤」。
+
+按这个顺序，一个人一到两天能做出核心闭环；剩下的都是工程打磨。
+
+---
+
+## 18. 建议阅读路径（详细版）
+
+### 18.1 30 分钟：建立"它在干什么"的直觉
 
 1. `README.md`（重点看"核心玩法"表和"七条设计约束"）
 2. `doc/rules/current.md`（一轮的规则、跟注即摊牌、耐息）
@@ -1809,7 +1934,7 @@ click [data-action=confirm-target]
 4. `app.js` 的 `render()`、`dispatch()`、`restart()`、click 委托（约 100–700 行）
 5. 跑一局，故意输一次、赢一次，观察底池和 AIR 变化
 
-### 17.2 半天：读懂核心
+### 18.2 半天：读懂核心
 
 按依赖顺序读，每读一个文件就看对应测试：
 
@@ -1825,7 +1950,7 @@ game/engine.js → tests/engine.test.js（重点看"拒绝非法动作"的用例
 
 读 `engine.js` 时，建议在纸上画出 `lower → upper → bet → showdown → lower/endurance` 的迁移，并标出每个动作在哪个阶段合法。
 
-### 17.3 一天：读懂表现层与工程
+### 18.3 一天：读懂表现层与工程
 
 1. `ui/render.js` → `ui/pages.js` → `ui/battle.js`（先看 `battleMarkup` 的分派，再看五个阶段函数）
 2. `ui/hand-builder.js` + `ui/tutorial.js`（理解"草稿不是状态"）
@@ -1836,7 +1961,7 @@ game/engine.js → tests/engine.test.js（重点看"拒绝非法动作"的用例
 7. `scripts/harness/config.js` + `architecture.js`（理解门禁）
 8. `scripts/stage-site.js` + `serve.js`（理解发布边界）
 
-### 17.4 深改前：读这四份文档
+### 18.4 深改前：读这四份文档
 
 - `doc/harness/architecture.md`：依赖矩阵、状态与动作、记录边界、发布与资源
 - `doc/harness/workflow.md`：从任务到验证的流程
@@ -1845,7 +1970,7 @@ game/engine.js → tests/engine.test.js（重点看"拒绝非法动作"的用例
 
 ---
 
-## 18. 术语表
+## 19. 术语表
 
 | 术语                  | 含义                            | 代码位置                             |
 | ------------------- | ----------------------------- | -------------------------------- |
