@@ -9,7 +9,7 @@
 ## 目录
 
 <details>
-<summary>展开完整目录（23 章 · 119 小节）</summary>
+<summary>展开完整目录（23 章 · 120 小节）</summary>
 
 **第一部分 · 认识它**
 
@@ -145,6 +145,7 @@
   - [16.19 "战报里应该有对手的牌"](#1619-战报里应该有对手的牌)
   - [16.20 "测试过了就没问题"](#1620-测试过了就没问题)
   - [16.21 额外风险清单（改代码时留意）](#1621-额外风险清单改代码时留意)
+  - [16.22 环境故障对照表](#1622-环境故障对照表)
 - [17. 从零实现：按依赖顺序写一遍](#17-从零实现按依赖顺序写一遍)
   - [17.1 第 1 步：`data.js` + `rules.js`（30 分钟）](#171-第-1-步datajs--rulesjs30-分钟)
   - [17.2 第 2 步：`cards.js`（1 小时）](#172-第-2-步cardsjs1-小时)
@@ -1998,6 +1999,34 @@ click [data-action=confirm-target]
 | 长文件改动                        | `battle.js`、`scene-motion.js` 都超过 1,200 行  | 先加测试再动，尽量抽纯函数                              |
 | 双语文案遗漏                       | `i18n.js` 手写两份                             | 改完切换 EN 自查                                 |
 | 记录版本                         | `RECORD_VERSION`/`RULES_VERSION` 变化会让旧记录失效 | 升级时写迁移或接受失效                                |
+
+### 16.22 环境故障对照表
+
+16.1–16.20 讲的都是**概念误解**。这一节讲**环境故障**——你按 2.2 到 2.5 走，可能撞上的真实报错。左边是你看到的原文（可以直接复制去搜），右边是原因和修法。
+
+| 你看到的 | 原因 | 修法 |
+| --- | --- | --- |
+| `Error: listen EADDRINUSE: address already in use 127.0.0.1:4180` | 4180 被占用，通常是上一次 `npm start` 没关，或别的工具占了这个端口 | `AIR_POKER_PORT=5000 npm start`（Windows cmd 用 `set AIR_POKER_PORT=5000&& npm start`）。别去 kill 陌生进程 |
+| `npm error engine Unsupported engine` / `SyntaxError: Unexpected token '??='` | Node < 22。`scripts/` 用了顶层 `await`（`check.js`、`evaluate-strategy.js`）、`Array.prototype.at(-1)`（`records.js`、`ai-planning.js`）与 `??=`（`scripts/promo/render.js`） | `node --version` 确认 ≥22；用 nvm/fnm 切版本，别改 `package.json` 的 `engines` |
+| `npm ci` 报 `can only install with an existing package-lock.json` | 删了 `package-lock.json`，或不在仓库根目录 | 确认 `pwd` 在仓库根；缺 lockfile 时改用 `npm install` 并提交新 lockfile |
+| `Cannot find module '.../scripts/serve.js'` | 不在仓库根目录执行，或没 `git clone` 完 | `cd air-poker` 后再跑；见 2.2 |
+| 浏览器打开一片空白，控制台报 `Failed to load module script` 或 CORS | 双击 `file://` 打开了 `index.html` | 必须走 HTTP：`npm start` 后访问 `http://127.0.0.1:4180` |
+| 打开页面 404，但文件明明存在 | 撞上了 `serve.js` 的白名单。它只放行入口文件与 `assets/ game/ browser/ ui/ styles/` 前缀 | 新文件要同时改 `scripts/harness/config.js` 的 `SITE_FILES` 和 `serve.js` 的公开规则（见 16.14） |
+| `game/xxx.js:1: breathing cannot depend on data` | 依赖矩阵违规。`breathing` 层级 `allows: []` | 要么去掉这个 import，要么在 `LAYERS` 里显式允许——**不要**为了跑通放宽整个检查器 |
+| `game/xxx.js:3: forbidden platform API document` | `game/` 里用了 `document`/`window`/`localStorage`/`setTimeout` 等 | 把这些调用推到 `browser/` 或 `app.js`；`game/` 必须能在纯 Node 里跑 |
+| `Dependency cycle: game/a.js -> game/b.js -> game/a.js` | 两个模块互相 import | 抽出第三个模块，或把共用部分下沉到更低层 |
+| `Error: Invalid AIR transfer` | 账本不平：`from` 余额不足、金额非整数、`from === to`，或账户名不在五账户里 | 检查这笔记账的 `from/to/amount`。**不要** try/catch 吞掉，它是设计上的快速失败（见 12.5） |
+| `Error: Unsafe build target: ...` | `stage-site.js` 的守卫被触发，说明 `SITE_ROOT` 解析结果不是 `dist/site/` | 检查是否改过 `config.js` 的路径常量；这条守卫是防止 `rm -rf` 打到仓库根 |
+| `browserType.launch: Executable doesn't exist` | 没装 Playwright 的 Chromium | `npx playwright install chromium`（Linux CI 加 `--with-deps`） |
+| `npm run check:browser` 全绿但页面明显不对 | 端到端跑的是 `dist/site/`，不是源码目录 | 先 `npm run build`（`precheck:browser` 会自动做），再看 `output/e2e/` |
+| `Harness failed. Report: output/harness/latest.json` 但上面没红字 | 失败发生在被 `break` 之后的步骤，日志被截断 | 打开 `latest.json` 看 `steps[].status`，第一个 `failed` 就是断点（见 2.5） |
+| 切到 `65b0da2` 后找不到 `doc/tutorial.md` | 本文档是在该提交之后补的 | 见 2.2 说明，不必为读文档而切换提交 |
+
+三条通用排查顺序，能覆盖上表之外的情况：
+
+1. **先确认在哪跑**：`pwd` 必须在仓库根。`scripts/serve.js` 用相对路径找文件，跑错目录会 404 而不是报错。
+2. **再确认哪一步坏**：`npm run check` 失败先看 `latest.json` 的 `steps`，别读终端被截断的尾巴。
+3. **最后才怀疑代码**：`git stash` 后重跑一次。如果原始代码也失败，是环境问题；如果只有你的改动失败，看 16.21 的风险清单。
 
 ---
 
