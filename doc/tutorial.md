@@ -168,7 +168,45 @@ Static site staged: dist/site/
 
 构建后 `dist/site/` 里应该有 `index.html`、`en.html`、`app.js`、`i18n.js`、`styles.css`、`styles/`、`game/`、`browser/`、`ui/`、`assets/`。如果少了 `en.html`，说明 `scripts/share-metadata.js` 的 `englishEntry()` 出错了。
 
-### 2.6 三十秒玩法速记
+### 2.6 界面长什么样
+
+下面这些图都不是设计稿，是用 `e2e/helpers.js` 同一个种子（427）在 Chromium 1440×900 下实跑截的；`reducedMotion: 'reduce'` 让动效停在稳定帧，方便比对。八张图按真实操作顺序排列。
+
+**首页**——三个难度按钮、开始对局、最近完成局入口。注意 `25 AIR × 2` 与「最高五轮结算」这两个约束直接写在页脚里：
+
+![首页：难度选择与开始对局](assets/tutorial/01-home.png)
+
+**构牌阶段**（`phase === 'upper'`）——上方是目标数字与剩余时间，中间是五张草稿槽，下面是 52 张牌池。点了「推荐」之后草稿被填满，此时 `[data-hand-draft] [data-card-id]` 恰好 5 个：
+
+![构牌阶段：目标数字、五张草稿槽与 52 张牌池](assets/tutorial/02-upper.png)
+
+**下注阶段**（`phase === 'bet'`）——应跟、加注输入与五种动作。这一帧里可点的动作是 `call / fold / raise` 三个，`check` 不可用（因为已经有应跟额），`all-in` 也不可用（`allInCost - toCall > maxRaise`，全押不能绕过半池上限）：
+
+![下注阶段：应跟、加注与五种动作](assets/tutorial/03-bet.png)
+
+**摊牌阶段**（`phase === 'showdown'`）——双方成手、牌型、实体重叠与烧毁结果。这一帧的重点是「本轮已结算，但阶段不是终点」，必须点「下一轮」才推进：
+
+![摊牌阶段：双方成手与结算结果](assets/tutorial/04-showdown.png)
+
+**结算页**——本局是 `defeat`（一直弃牌，空气耗尽先于对手）。页面列出完成轮次、对局时长、实际烧毁与契约达成情况：
+
+![结算页：完成轮次、对局时长与实际烧毁](assets/tutorial/05-result.png)
+
+**完整记录**——逐轮事实、逐笔账本、事件时间线。这是 `isCompletedRecord()` 校验通过之后才会渲染的内容：
+
+![完整记录：逐轮、逐笔账本与事件时间线](assets/tutorial/06-review.png)
+
+**战报**——只保留玩家自己的公开行动与最终成手，对手牌面在模型层就被丢掉：
+
+![战报：1080×1440 的中英双语分享卡](assets/tutorial/07-share.png)
+
+**手机端构牌**（390×844，`deviceScaleFactor: 2`）——同一套模板换布局，草稿槽与牌池改为纵向堆叠：
+
+![手机端构牌界面（390×844）](assets/tutorial/08-mobile.png)
+
+复现这些图不需要额外工具，只要 `npm run build` 后起一个静态服务，用 Playwright 按同样顺序点一遍即可——`e2e/helpers.js` 的 `startHand()` / `fillRecommendation()` / `completeMatch()` 已经把这条路径封装好了。
+
+### 2.7 三十秒玩法速记
 
 1. 首页选难度（新手 / 中等 / 困难）→「开始对局」。
 2. **选数字**：从 5 张私有数字里选一张，确认后公开。
@@ -178,7 +216,7 @@ Static site staged: dist/site/
 6. **摊牌**：比牌型；若双方用了同一张实体牌且分出胜负，败者额外"烧毁" AIR。
 7. 五轮结束或无法继续下注 → **耐息**，可快进到生存结果。
 
-### 2.7 固定种子的黄金对局
+### 2.8 固定种子的黄金对局
 
 「整局靠 `Math.random`」听起来不可复现，但引擎把随机源做成了注入参数。只要换成一个确定性 LCG，发牌、对手选择、同数首动全部可复现——`e2e/helpers.js` 就是这么做的（种子固定为 427）。
 
