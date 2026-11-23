@@ -178,6 +178,72 @@ Static site staged: dist/site/
 6. **摊牌**：比牌型；若双方用了同一张实体牌且分出胜负，败者额外"烧毁" AIR。
 7. 五轮结束或无法继续下注 → **耐息**，可快进到生存结果。
 
+### 2.7 固定种子的黄金对局
+
+「整局靠 `Math.random`」听起来不可复现，但引擎把随机源做成了注入参数。只要换成一个确定性 LCG，发牌、对手选择、同数首动全部可复现——`e2e/helpers.js` 就是这么做的（种子固定为 427）。
+
+这段脚本不需要浏览器、不需要 `npm test`，直接跑：
+
+```js
+// golden.js —— 放在仓库根目录，node golden.js
+import { createGame } from './game/engine.js';
+
+function lcg(seed) {
+  let state = seed;
+  return () => {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+const random = lcg(427);
+const game = createGame({ random, dealRandom: random });
+
+const first = game.getState();
+console.log(first.targets, first.playerAir, first.deck);
+```
+
+`createGame` 的 `random` 管对手决策与首动随机，`dealRandom` 管发牌；**两者传同一个 LCG 实例**才能和 e2e 完全对齐（它先花掉随机数在发牌上，再花在 AI 上，顺序固定）。
+
+第一段输出的黄金值（种子 427）：
+
+| 字段 | 值 | 说明 |
+| --- | --- | --- |
+| `sessionId` | `1` | 每 `reset()` 递增 |
+| `phase` | `'lower'` | 开局就在选数字阶段 |
+| `targets` | `[33, 37, 29, 31, 48]` | 玩家 5 个数字，**互不相同** |
+| `targetSolvable` | `[true, true, true, true, true]` | 十组证明成手保证开局全部可解 |
+| `playerAir` / `aiAir` | `24` / `24` | 25 罐里已各自动开 1 罐供气 |
+| `breathSpent` | `2` | 开局自动开的两罐 |
+| `deck` | `52` | 尚未弃牌 |
+| `accounting` | `{player:24, ai:24, pot:0, breathing:2, burned:0, balanced:true}` | 五账户合计 50 |
+
+接着走一手，能一次验证「动作要带身份」这条核心约束：
+
+```js
+game.dispatch({ type: 'choose-target', index: 0 });   // 选第 0 张，即 33
+const afterTarget = game.getState();
+console.log(afterTarget.playerTarget, afterTarget.aiTarget, afterTarget.upper.attemptId);
+// → 33 30 1
+
+console.log(afterTarget.candidates[0].hand.map((c) => c.id));
+// → [ '1-0', '8-1', '8-2', '8-3', '8-0' ]  ← A♠ 8♥ 8♦ 8♣ 8♠，四条
+
+game.dispatch({ type: 'confirm-hand', attemptId: afterTarget.upper.attemptId });
+const afterHand = game.getState();
+console.log(afterHand.phase, afterHand.pot, afterHand.playerAir);
+// → bet 2 23
+```
+
+四个可以直接对答案的点：
+
+- **`aiTarget` 是 `30`**，而玩家的 `targets` 里没有 30——对手的数字来自它自己那 5 张，玩家看不到。这正是「隐私裁剪在数据出口」的可见证据：`aiTarget` 只在**你选完之后**才出现。
+- **底注是 `1`**：`min(round=1, playerAir=24, aiAir=24) = 1`，所以 `pot = 1 × 2 = 2`、双方各扣 1。第一轮底注永远是 1。
+- **`candidates[0]` 是四条**：目标是 33，这手是 `A♠`（当 1）+ 四张 8，合计 1 + 8×4 = 33。顺带说明 A 的双重身份——求和按 1 算，比牌时按 14 算。推荐按牌力从强到弱排，第一条就是最强牌型。
+- **重复确认返回 `false`**：拿同一个 `attemptId` 再 `dispatch({type:'confirm-hand'})` 一次，状态不变、返回 `false`。这就是「动作必须带身份」的兜底。
+
+这段黄金对局不只是「跑通」，它同时覆盖了发牌确定性、隐私出口、底注公式、求解器排序、过期动作拒绝五件事。你改完任何一块，重跑它就能立刻看出有没有破坏原有行为——**比读 202 个用例的失败信息快得多**。
+
 ---
 
 ## 3. 技术形态：一个"没有构建"的静态站点
