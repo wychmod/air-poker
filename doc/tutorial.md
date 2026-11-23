@@ -2265,13 +2265,13 @@ game/engine.js → tests/engine.test.js（重点看"拒绝非法动作"的用例
 | `phase`                                    | `'lower' \| 'upper' \| 'bet' \| 'showdown' \| 'endurance' \| 'summary'` | 当前阶段                    |
 | `sessionId`                                | number                                                                  | 局编号，跨重开递增               |
 | `round` / `maxRounds` / `completedRounds`  | number                                                                  | 当前轮 / 最大轮 / 已结算轮        |
-| `endReason` / `winner` / `enduranceReason` | string | null                                                           | 终局原因 / 胜者 / 耐息原因        |
+| `endReason` / `winner` / `enduranceReason` | `string \| null`                                                        | 终局原因 / 胜者 / 耐息原因        |
 | `targets`                                  | number[5]                                                               | 玩家侧 5 个数字               |
 | `targetPlayable` / `targetSolvable`        | boolean[5]                                                              | 是否未用 / 是否能成手            |
 | `usedTargets`                              | number[]                                                                | 已用数字下标                  |
-| `playerTarget` / `aiTarget`                | number | null                                                           | 本轮目标（对手的在选牌后才出现）        |
+| `playerTarget` / `aiTarget`                | `number \| null`                                                        | 本轮目标（对手的在选牌后才出现）        |
 | `candidates` / `selectedCandidate`         | 数组 / number                                                             | 玩家推荐与当前选择               |
-| `playerHand` / `aiHand`                    | 牌[] | null                                                              | 已锁定成手（对手的摊牌前为 null）     |
+| `playerHand` / `aiHand`                    | `牌[] \| null`                                                          | 已锁定成手（对手的摊牌前为 null）     |
 | `upper`                                    | `{attemptId, attempt, retry, playerReason, deadlineMs}`                 | 构造尝试                    |
 | `discard` / `deck`                         | 牌[] / number                                                            | 公共弃牌 / 剩余张数             |
 | `pot` / `playerBet` / `aiBet`              | number                                                                  | 底池与双方投入                 |
@@ -2279,7 +2279,7 @@ game/engine.js → tests/engine.test.js（重点看"拒绝非法动作"的用例
 | `firstBettor`                              | `'player' \| 'ai'`                                                      | 本轮先动方                   |
 | `playerAir` / `aiAir` / `breathSpent`      | number                                                                  | 未开储备 / 累计开罐             |
 | `respiration`                              | `{elapsedMs, player, ai}`                                               | 绝对时间与双方供气               |
-| `lastResult`                               | object | null                                                           | 本轮结算详情                  |
+| `lastResult`                               | `object \| null`                                                        | 本轮结算详情                  |
 | `legalBets`                                | object                                                                  | 仅在 `getState()` 附加      |
 | `accounting`                               | object                                                                  | 仅在 `getState()` 附加的账户摘要 |
 | `feed` / `traces`                          | 数组                                                                      | 内部短日志 / 每轮胜负            |
